@@ -429,7 +429,23 @@ class HTTPRequestParser:
             if not ONLY_DIGIT_RE.match(cl.encode("latin-1")):
                 raise ParsingError("Content-Length is invalid")
 
-            cl = int(cl)
+            # int() refuses to convert a string with more than 4300 digits,
+            # and a Content-Length that long still fits inside the default
+            # header size limit, so converting it directly would raise an
+            # uncaught ValueError instead of answering the request. Strip
+            # any leading zeroes first, so that a value such as "000...010"
+            # is still read as 10. A value that is still too long to convert
+            # is certainly larger than max_request_body_size, so cap it at
+            # one more than that limit: the exact value no longer matters,
+            # received() only needs to know that the body is too large and
+            # answer 413.
+            digits = cl.lstrip("0") or "0"
+
+            try:
+                cl = int(digits)
+            except ValueError:
+                cl = max(self.adj.max_request_body_size, 0) + 1
+
             self.content_length = cl
 
             if cl > 0:
