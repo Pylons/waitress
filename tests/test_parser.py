@@ -326,6 +326,34 @@ class TestHTTPRequestParser(unittest.TestCase):
         self.assertTrue(self.parser.completed)
         self.assertIsInstance(self.parser.error, RequestEntityTooLarge)
 
+    def test_received_cl_with_too_many_digits(self):
+        # int() refuses to convert more than 4300 digits, but a
+        # Content-Length that long is still a number, just a body that is
+        # far too large: it should be answered 413, not raise ValueError.
+        data = (
+            b"POST /foobar HTTP/1.1\r\n"
+            b"Host: example.com\r\n"
+            b"Content-Length: " + b"9" * 5000 + b"\r\n"
+            b"\r\n"
+        )
+        result = self.parser.received(data)
+        self.assertEqual(result, len(data))
+        self.assertTrue(self.parser.completed)
+        self.assertIsInstance(self.parser.error, RequestEntityTooLarge)
+
+    def test_received_cl_with_many_leading_zeroes(self):
+        data = (
+            b"POST /foobar HTTP/1.1\r\n"
+            b"Host: example.com\r\n"
+            b"Content-Length: " + b"0" * 5000 + b"10\r\n"
+            b"\r\n"
+        )
+        result = self.parser.received(data)
+        self.assertEqual(result, len(data))
+        self.assertFalse(self.parser.completed)
+        self.assertFalse(self.parser.error)
+        self.assertEqual(self.parser.content_length, 10)
+
     def test_received_headers_not_too_large_multiple_chunks(self):
         data = b"GET /foobar HTTP/8.4\r\nX-Foo: 1\r\n"
         data2 = b"X-Foo-Other: 3\r\n\r\n"
