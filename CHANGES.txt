@@ -42,6 +42,11 @@ Backward Incompatibilities
 Bugfix
 ~~~~~~
 
+- A request with a ``Content-Length`` of more than 4300 digits is now
+  answered with a 413 (Request Entity Too Large), instead of raising an
+  uncaught ``ValueError`` from the integer conversion limit. A value padded
+  with that many leading zeroes is still read as the number it denotes.
+
 - Ignore ``EBADF`` from ``select``/``poll`` when a socket is closed while
   the server is waiting for I/O, instead of crashing the worker loop.
   See https://github.com/Pylons/waitress/issues/468
