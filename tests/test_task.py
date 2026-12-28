@@ -448,6 +448,24 @@ class TestWSGITask(unittest.TestCase):
         self.assertTrue(inst.channel.written)
         self.assertNotIn(("a", "b"), inst.response_headers)
 
+    def test_execute_app_calls_start_response_w_excinf_resets_content_length(self):
+        def app(environ, start_response):
+            start_response("200 OK", [("Content-Length", "100")])
+            start_response(
+                "500 Internal Server Error",
+                [("Content-Type", "text/plain")],
+                [RuntimeError, RuntimeError("boom"), None],
+            )
+            return [b"Error"]
+
+        inst = self._makeOne()
+        inst.channel.server.application = app
+        inst.execute()
+        self.assertEqual(inst.status, "500 Internal Server Error")
+        self.assertEqual(inst.content_length, 5)
+        self.assertIn(("Content-Length", "5"), inst.response_headers)
+        self.assertNotIn(("Content-Length", "100"), inst.response_headers)
+
     def test_execute_app_calls_start_response_w_excinf_headers_written(self):
         def app(environ, start_response):
             start_response("200 OK", [], [ValueError, ValueError(), None])
