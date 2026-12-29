@@ -115,6 +115,19 @@ class TestFileBasedBuffer(unittest.TestCase):
         inst.prune()
         self.assertIs(inst.file, f)
 
+    def test_prune_preserves_unread_data_and_closes_old_file(self):
+        from waitress.buffers import BytesIOBasedBuffer
+
+        inst = BytesIOBasedBuffer()
+        inst.append(b"hello world")
+        inst.skip(6)
+        old_file = inst.file
+        inst.prune()
+        self.assertEqual(len(inst), 5)
+        self.assertEqual(inst.get(), b"world")
+        self.assertTrue(old_file.closed)
+        inst.close()
+
     def test_close(self):
         f = io.BytesIO()
         inst = self._makeOne(f)
@@ -448,6 +461,14 @@ class TestOverflowableBuffer(unittest.TestCase):
         inst.overflow = 10
         inst.prune()
         self.assertNotEqual(inst.buf, buf)
+
+    def test_prune_preserves_unread_data_when_reverting_to_small_buffer(self):
+        inst = self._makeOne(overflow=8)
+        inst.append(b"0123456789")
+        inst.skip(6)
+        inst.prune()
+        self.assertEqual(len(inst), 4)
+        self.assertEqual(inst.get(), b"6789")
 
     def test_prune_with_buflen_more_than_max_int(self):
         from waitress.compat import MAXINT
