@@ -53,12 +53,15 @@ def create_server(
 
     dispatcher = _dispatcher
     if dispatcher is None:
+        # Do not start the dispatcher threads yet: if socket creation or
+        # bind fails below, there would be no handle left to shut them
+        # down and they would leak. They are started once the server(s)
+        # have been constructed successfully.
         dispatcher = ThreadedTaskDispatcher()
-        dispatcher.set_thread_count(adj.threads)
 
     if adj.unix_socket and hasattr(socket, "AF_UNIX"):
         sockinfo = (socket.AF_UNIX, socket.SOCK_STREAM, None, None)
-        return UnixWSGIServer(
+        server = UnixWSGIServer(
             application,
             map,
             _start,
@@ -67,6 +70,9 @@ def create_server(
             adj=adj,
             sockinfo=sockinfo,
         )
+        if _dispatcher is None:
+            dispatcher.set_thread_count(adj.threads)
+        return server
 
     effective_listen = []
     last_serv = None
@@ -118,6 +124,9 @@ def create_server(
             effective_listen.append(
                 (last_serv.effective_host, last_serv.effective_port)
             )
+
+    if _dispatcher is None:
+        dispatcher.set_thread_count(adj.threads)
 
     # We are running a single server, so we can just return the last server,
     # saves us from having to create one more object
@@ -226,9 +235,11 @@ class BaseWSGIServer(wasyncore.dispatcher):
         self.application = application
         self.adj = adj
         self.trigger = trigger.trigger(map)
-        if dispatcher is None:
+        own_dispatcher = dispatcher is None
+        if own_dispatcher:
+            # Threads are started after bind below, so a bind failure
+            # does not leak them.
             dispatcher = ThreadedTaskDispatcher()
-            dispatcher.set_thread_count(self.adj.threads)
 
         self.task_dispatcher = dispatcher
         self.asyncore.dispatcher.__init__(self, _sock, map=map)
@@ -245,6 +256,8 @@ class BaseWSGIServer(wasyncore.dispatcher):
         self.effective_host, self.effective_port = self.getsockname()
         self.server_name = adj.server_name
         self.active_channels = {}
+        if own_dispatcher:
+            dispatcher.set_thread_count(self.adj.threads)
         if _start:
             self.accept_connections()
 

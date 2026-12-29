@@ -42,6 +42,10 @@ Backward Incompatibilities
 Bugfix
 ~~~~~~
 
+- ``create_server()`` and ``BaseWSGIServer`` no longer leak the task
+  dispatcher threads when socket creation or bind fails.
+  See https://github.com/Pylons/waitress/issues/480
+
 - Ignore ``EBADF`` from ``select``/``poll`` when a socket is closed while
   the server is waiting for I/O, instead of crashing the worker loop.
   See https://github.com/Pylons/waitress/issues/468

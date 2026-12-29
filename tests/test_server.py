@@ -1,5 +1,7 @@
 import errno
 import socket
+import threading
+import time
 import unittest
 
 dummy_app = object()
@@ -412,6 +414,31 @@ if hasattr(socket, "AF_UNIX"):
             )
             self.assertIsInstance(server[0], UnixWSGIServer)
             self.assertIsInstance(server[1], UnixWSGIServer)
+
+
+
+class TestCreateServerFailure(unittest.TestCase):
+    def test_failed_bind_does_not_leak_dispatcher_threads(self):
+        from waitress.server import create_server
+
+        def app(environ, start_response):
+            start_response("200 OK", [])
+            return [b""]
+
+        server = create_server(app, host="127.0.0.1", port=0, threads=2)
+        try:
+            baseline = threading.active_count()
+            with self.assertRaises(OSError):
+                create_server(
+                    app, host="127.0.0.1", port=server.effective_port, threads=3
+                )
+            deadline = time.time() + 5
+            while threading.active_count() > baseline and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(threading.active_count(), baseline)
+        finally:
+            server.close()
+            server.task_dispatcher.shutdown()
 
 
 class DummySock(socket.socket):
