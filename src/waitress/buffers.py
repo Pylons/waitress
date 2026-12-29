@@ -96,7 +96,10 @@ class FileBasedBuffer:
             if not data:
                 break
             nf.write(data)
+        nf.seek(0)
         self.file = nf
+        if hasattr(file, "close"):
+            file.close()
 
     def getfile(self):
         return self.file

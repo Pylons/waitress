@@ -42,6 +42,10 @@ Backward Incompatibilities
 Bugfix
 ~~~~~~
 
+- ``FileBasedBuffer.prune()`` now rewinds the replacement file and closes
+  the old one, so unread data is no longer lost when a buffer is pruned.
+  See https://github.com/Pylons/waitress/issues/520
+
 - Ignore ``EBADF`` from ``select``/``poll`` when a socket is closed while
   the server is waiting for I/O, instead of crashing the worker loop.
   See https://github.com/Pylons/waitress/issues/468
