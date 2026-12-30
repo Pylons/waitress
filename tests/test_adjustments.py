@@ -1,6 +1,7 @@
 import socket
 import unittest
 import warnings
+from unittest.mock import patch
 
 from waitress.compat import WIN
 
@@ -215,6 +216,24 @@ class TestAdjustments(unittest.TestCase):
     def test_bad_port(self):
         self.assertRaises(ValueError, self._makeOne, listen="127.0.0.1:test")
 
+    def test_out_of_range_port(self):
+        for port in (-1, 65536, 99999):
+            for kw in (
+                {"host": "127.0.0.1", "port": port},
+                {"listen": f"127.0.0.1:{port}"},
+            ):
+                with self.subTest(**kw):
+                    self.assertRaisesRegex(
+                        ValueError, "Invalid host/port specified", self._makeOne, **kw
+                    )
+
+    def test_port_range_boundaries(self):
+        for port in (0, 65535):
+            with self.subTest(port=port):
+                inst = self._makeOne(listen=f"127.0.0.1:{port}")
+                bind_pairs = [sockaddr[:2] for (_, _, _, sockaddr) in inst.listen]
+                self.assertEqual(bind_pairs, [("127.0.0.1", port)])
+
     def test_service_port(self):
         if WIN:  # pragma: no cover
             # On Windows this is broken, so we raise a ValueError
@@ -231,6 +250,19 @@ class TestAdjustments(unittest.TestCase):
         bind_pairs = [sockaddr[:2] for (_, _, _, sockaddr) in inst.listen]
 
         self.assertListEqual(bind_pairs, [("127.0.0.1", 80), ("0.0.0.0", 443)])
+
+    @patch("waitress.adjustments.WIN", True)
+    @patch("waitress.adjustments.socket.getaddrinfo")
+    def test_windows_port_resolution(self, getaddrinfo):
+        getaddrinfo.return_value = []
+        self._makeOne(listen="127.0.0.1:65535")
+        self.assertEqual(getaddrinfo.call_args.args[1], 65535)
+        self.assertRaisesRegex(
+            ValueError,
+            "Windows does not support service names",
+            self._makeOne,
+            listen="127.0.0.1:http",
+        )
 
     def test_dont_mix_host_port_listen(self):
         self.assertRaises(
