@@ -365,15 +365,18 @@ class Adjustments:
             else:
                 host, port = (i, str(self.port))
 
-            if WIN:  # pragma: no cover
-                try:
-                    # Try turning the port into an integer
-                    port = int(port)
-
-                except Exception:
+            try:
+                port_number = int(port)
+            except ValueError:
+                if WIN:
                     raise ValueError(
                         "Windows does not support service names instead of port numbers"
                     )
+            else:
+                if not 0 <= port_number <= 65535:
+                    raise ValueError("Invalid host/port specified.")
+                if WIN:
+                    port = port_number
 
             try:
                 if "[" in host and "]" in host:  # pragma: nocover

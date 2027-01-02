@@ -89,6 +89,10 @@ Bugfix
   https://github.com/Pylons/waitress/issues/466 and
   https://github.com/Pylons/waitress/pull/488
 
+- Reject numeric listening ports outside 0 to 65535 instead of allowing
+  the system resolver to wrap the port to a different value. See
+  https://github.com/Pylons/waitress/issues/525
+
 3.0.2 (2024-11-16)
 ------------------
 
