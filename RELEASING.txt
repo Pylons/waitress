@@ -33,20 +33,43 @@ Prepare new release
 - Minor releases should include a link under "Bug Fix Releases" to the minor
   feature changes in CHANGES.txt.
 
-- Change setup.py version to the release version number.
+- Change the version in pyproject.toml to the release version number.
 
-- Make sure PyPI long description renders (requires ``readme_renderer``
-  installed into your Python)::
+- Make sure the package builds and the PyPI long description renders::
 
-  $ python setup.py check -r -s -m
+  $ tox -e build
 
-- Create a release tag.
+- Commit these changes as ``prep X.X.X`` and push to ``main`` or the release
+  branch. Wait for CI to pass on that push.
 
-- Make sure your Python has ``setuptools-git``, ``twine``, and ``wheel``
-  installed and release to PyPI::
+- Create a release tag on the prep commit and push it. The tag must match the
+  version in pyproject.toml exactly, for example ``3.0.3``::
 
-  $ python setup.py sdist bdist_wheel
-  $ twine upload dist/waitress-X.X-*
+  $ git tag -s X.X.X -m X.X.X
+  $ git push origin X.X.X
+
+- Pushing the tag runs the Publish workflow (.github/workflows/publish.yml),
+  which:
+
+  - refuses to publish unless ci-tests passed on a push of the tagged commit to
+    main or a release branch (re-run the workflow once it has),
+
+  - builds the sdist and wheel and fails if the tag does not match the version
+    in their metadata,
+
+  - uploads them to PyPI via trusted publishing from the ``publish`` GitHub
+    environment,
+
+  - creates a GitHub release for the tag with the files attached (marking
+    alpha, beta, rc, and dev tags as pre-releases), linking to the Changelog
+    URL in [project.urls].
+
+- Check the release on https://pypi.org/project/waitress/ and the GitHub
+  releases page.
+
+- First release only: the ``publish`` GitHub environment must exist and only
+  allow tags matching ``[0-9]*``, and PyPI must list this repository's
+  ``publish.yml`` workflow and ``publish`` environment as a trusted publisher.
 
 
 Prepare main for further development (major releases only)
@@ -57,7 +80,7 @@ Prepare main for further development (major releases only)
 
 - Forward port the changes in CHANGES.txt to HISTORY.txt.
 
-- Change setup.py version to the next version number.
+- Change the version in pyproject.toml to the next version number.
 
 
 Marketing and communications
