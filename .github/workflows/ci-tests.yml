@@ -1,139 +1,112 @@
 name: Build and test
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 on:
-  # Only on pushes to main or one of the release branches we build on push
-  push:
-    branches:
-      - main
-      - "[0-9].[0-9]+-branch"
-    tags:
-      - "*"
-  # Build pull requests
-  pull_request:
+    # Only on pushes to main or one of the release branches we build on push
+    push:
+        branches:
+            - main
+            - "[0-9].[0-9]+-branch"
+    # Build pull requests
+    pull_request:
+
+# Drop all GITHUB_TOKEN permissions so ci-tests cannot modify the repo.
+# Checkout still works because the repo is public.
+permissions: {}
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
 
 jobs:
-  test:
-    strategy:
-      matrix:
-        py:
-          - "3.9"
-          - "3.10"
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "pypy-3.9"
-          - "pypy-3.10"
-          - "pypy-3.11"
-          # Pre-release
-        os:
-          - "ubuntu-22.04"
-          - "windows-latest"
-          - "macos-14"
-        architecture:
-          - x64
-          - x86
-          - arm64
-        include:
-          - py: "pypy-3.9"
-            toxenv: "pypy39"
-          - py: "pypy-3.10"
-            toxenv: "pypy310"
-          - py: "pypy-3.11"
-            toxenv: "pypy311"
-        exclude:
-          # Ubuntu does not have x86/arm64 Python
-          - os: "ubuntu-22.04"
-            architecture: x86
-          - os: "ubuntu-22.04"
-            architecture: arm64
-          # MacOS we need to make sure to remove x86 on all
-          # We need to run no arm64 on macos-13 (Intel), but some
-          # Python versions: 3.9/3.10
-          #
-          # From 3.11 onward, there is support for running x64 and
-          # arm64 on Apple Silicon based systems (macos-14)
-          - os: "macos-14"
-            architecture: x86
-          - os: "macos-14"
-            architecture: x64
-            py: "3.9"
-          - os: "macos-14"
-            architecture: x64
-            py: "3.10"
-          # Windows does not have arm64 releases
-          - os: "windows-latest"
-            architecture: arm64
-          # Don't run all PyPy versions except latest on
-          # Windows/macOS. They are expensive to run.
-          # Note: a version of PyPy compatible with 3.11
-          # doesn't appear to be available yet for Windows.
-          - os: "windows-latest"
-            py: "pypy-3.9"
-          - os: "macos-14"
-            py: "pypy-3.9"
-          - os: "windows-latest"
-            py: "pypy-3.11"
-          - os: "macos-14"
-            py: "pypy-3.11"
-    name: "Python: ${{ matrix.py }}-${{ matrix.architecture }} on ${{ matrix.os }}"
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.py }}
-          architecture: ${{ matrix.architecture }}
-      - run: pip install tox
-      - name: Running tox with specific toxenv
-        if: ${{ matrix.toxenv != '' }}
-        env:
-          TOXENV: ${{ matrix.toxenv }}
-        run: tox
-      - name: Running tox for current python version
-        if: ${{ matrix.toxenv == '' }}
-        run: tox -e py
+    test:
+        strategy:
+            fail-fast: false
+            # See https://github.com/actions/runner-images
+            matrix:
+                py:
+                    - "3.9"
+                    - "3.10"
+                    - "3.11"
+                    - "3.12"
+                    - "3.13"
+                    - "3.14"
+                    - "pypy-3.9"
+                    - "pypy-3.10"
+                    - "pypy-3.11"
+                os:
+                    - "ubuntu-26.04" # x64
+                # Only test the oldest and newest CPython plus PyPy on Windows
+                # and macOS to limit demand on the constrained runner pools.
+                include:
+                    - { py: "pypy-3.9", toxenv: "pypy39" }
+                    - { py: "pypy-3.10", toxenv: "pypy310" }
+                    - { py: "pypy-3.11", toxenv: "pypy311" }
+                    - { py: "3.9", os: "windows-2025", arch: "x86_64" }
+                    - { py: "3.9", os: "windows-2025", arch: "x86" }
+                    - { py: "3.14", os: "windows-2025", arch: "x86_64" }
+                    - { py: "3.14", os: "windows-2025", arch: "x86" }
+                    - { py: "pypy-3.11", os: "windows-2025", arch: "x86_64", toxenv: "pypy311" }
+                    - { py: "3.9", os: "macos-26" } # arm64
+                    - { py: "3.14", os: "macos-26" } # arm64
+                    - { py: "pypy-3.11", os: "macos-26", toxenv: "pypy311" } # arm64
 
-  coverage:
-    runs-on: ubuntu-22.04
-    name: Validate coverage
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          architecture: x64
-      - run: pip install tox
-      - run: tox -e py314,coverage
+        name: "Python: ${{ matrix.py }}${{ matrix.arch && format('-{0}', matrix.arch) || '' }} on ${{ matrix.os }}"
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Setup uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: latest-known
+                  require-checksums: true
+                  python-version: ${{ matrix.py }}
+                  python-arch: ${{ matrix.arch }}
+            - name: Running tox
+              run: uvx --with tox-uv tox -e ${{ matrix.toxenv || 'py' }}
 
-  docs:
-    runs-on: ubuntu-22.04
-    name: Build the documentation
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          architecture: x64
-      - run: pip install tox
-      - run: tox -e docs
+    coverage:
+        runs-on: ubuntu-26.04
+        name: Validate coverage
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Setup uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: latest-known
+                  require-checksums: true
+                  python-version: "3.14"
+            - run: uvx --with tox-uv tox -e py314,coverage
 
-  lint:
-    runs-on: ubuntu-22.04
-    name: Lint the package
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          architecture: x64
-      - run: pip install tox
-      - run: tox -e lint
+    docs:
+        runs-on: ubuntu-26.04
+        name: Build the documentation
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Setup uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: latest-known
+                  require-checksums: true
+                  python-version: "3.14"
+            - run: uvx --with tox-uv tox -e docs
+
+    lint:
+        runs-on: ubuntu-26.04
+        name: Lint the package
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Setup uv
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: latest-known
+                  require-checksums: true
+                  python-version: "3.14"
+            - run: uvx --with tox-uv tox -e lint
